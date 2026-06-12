@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>English Jump Game - Grammar Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+JP:wght@700&display=swap');
+        
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #5C94FC; font-family: 'Press Start 2P', 'Noto Sans JP', sans-serif; touch-action: none; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
+        canvas { display: block; image-rendering: pixelated; width: 100%; height: 100%; object-fit: cover; }
+        
+        /* 共通ボタンスタイル */
+        .pixel-btn {
+            background-color: #E49B0F; color: white; padding: 15px 30px; font-size: 20px; border: none; cursor: pointer;
+            box-shadow: inset -4px -4px 0px 0px rgba(0,0,0,0.3), 4px 4px 0px 0px rgba(0,0,0,0.3); text-transform: uppercase; margin-top: 20px;
+        }
+        .pixel-btn:active { box-shadow: inset 4px 4px 0px 0px rgba(0,0,0,0.3); transform: translate(4px, 4px); }
+        .pixel-border { border: 4px solid #fff; box-shadow: inset -4px -4px 0px 0px rgba(0,0,0,0.3), 4px 4px 0px 0px rgba(0,0,0,0.3); }
+        
+        /* UIオーバーレイ */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        /* 問題表示ボックス */
+        #question-box {
+            background-color: rgba(0, 0, 0, 0.8);
+            color: #fff;
+            padding: 10px 16px;
+            border-radius: 8px;
+            text-align: left;
+            border: 3px solid #E49B0F;
+            display: none;
+            pointer-events: none;
+            max-width: 60vw; /* 画面幅に対して少し余裕を持たせる */
+            line-height: 1.4;
+        }
+        #word-en { font-size: 16px; font-family: 'Noto Sans JP', sans-serif; letter-spacing: 1px; text-shadow: 1px 1px 0px #000; word-wrap: break-word; }
+        
+        /* ライフ回復ボタンのアニメーションとスタイル */
+        @keyframes blink-heart {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        #life-recovery-container {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 100;
+            display: none;
+            text-align: center;
+            pointer-events: none;
+        }
+        #life-recovery-text {
+            color: #FF1493;
+            font-size: 30px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #fff, -2px -2px 0 #fff, 2px -2px 0 #fff, -2px 2px 0 #fff;
+            margin-bottom: 10px;
+            animation: blink-heart 0.3s infinite;
+        }
+        #life-recovery-btn {
+            background-color: rgba(255, 255, 255, 0.9);
+            border: 6px solid #FF1493;
+            border-radius: 50%;
+            padding: 30px;
+            font-size: 80px;
+            cursor: pointer;
+            animation: blink-heart 0.5s infinite;
+            box-shadow: 0 0 50px rgba(255, 20, 147, 1);
+            pointer-events: auto;
+        }
+
+        /* スマホ用コントローラー */
+        #mobile-controls {
+            position: absolute; bottom: 20px; left: 0; width: 100%; display: none; justify-content: space-between; padding: 0 30px; box-sizing: border-box; pointer-events: none; z-index: 50;
+        }
+        .control-btn {
+            width: 80px; height: 80px; background-color: rgba(255, 255, 255, 0.7); border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 36px; pointer-events: auto; user-select: none; -webkit-user-select: none; box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .btn-group { display: flex; gap: 15px; }
+
+        /* タッチデバイス（スマホ・iPad等）で表示 */
+        @media (max-width: 1024px), (pointer: coarse) {
+            #mobile-controls { 
+                display: flex; 
+                padding-bottom: max(20px, env(safe-area-inset-bottom));
+                bottom: max(20px, env(safe-area-inset-bottom));
+            }
+            #question-box { padding: 8px 12px; max-width: 85vw; }
+            #word-en { font-size: 14px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="ui-layer">
+        <div class="w-full max-w-5xl flex justify-between items-start p-4 text-white text-xl" style="text-shadow: 2px 2px 0 #000;">
+            <div class="flex flex-col items-start gap-2">
+                <div class="flex gap-4">
+                    <div id="stage-display" class="text-yellow-400 font-bold">STAGE: 1/10</div>
+                    <div id="score-display">SCORE: 0</div>
+                </div>
+                <div id="question-box">
+                    <div class="text-xs text-yellow-300 mb-1" style="font-size: 10px; font-family: 'Press Start 2P';">近づくと問題が出現！</div>
+                    <div id="word-en" class="font-bold">???</div>
+                </div>
+            </div>
+            <div id="life-display" class="text-2xl mt-1">❤️❤️❤️</div>
+        </div>
+    </div>
+
+    <!-- スタート画面 -->
+    <div id="start-screen" class="absolute top-0 left-0 w-full h-full flex flex-col items-center justify-center bg-black bg-opacity-80 text-white z-10">
+        <h1 class="text-4xl md:text-6xl text-yellow-400 mb-8 pixel-border p-6 bg-blue-600 text-center leading-relaxed">
+            GRAMMAR<br>JUMP GAME
+        </h1>
+        <p class="mb-4 text-center max-w-md bg-black bg-opacity-50 p-4 rounded text-sm leading-6">
+            ▶ 左右移動 と ジャンプ(連打で空中浮遊可)<br>
+            ▶ ブロックを下から叩く or 上に乗る<br>
+            ▶ 英文の (　　) に入る適切な語句を選べ！(3択)<br>
+            ▶ <span class="text-red-400 font-bold">見逃して通り過ぎるとライフが減るぞ！</span><br>
+            ▶ 10問正解でライフ回復チャンス！<br>
+            ▶ ステージが進むと難易度アップ！
+        </p>
+        <button id="start-btn" class="pixel-btn">GAME START</button>
+    </div>
+
+    <!-- ゲームオーバー/クリア画面 -->
+    <div id="game-over-screen" class="absolute top-0 left-0 w-full h-full flex flex-col items-center justify-center bg-black bg-opacity-90 text-white z-10 hidden">
+        <h1 id="result-title" class="text-5xl text-red-500 mb-4 font-bold">GAME OVER</h1>
+        <div id="final-score" class="text-3xl text-yellow-400 mb-4">SCORE: 0</div>
+        <p id="result-message" class="mb-8 text-xl text-center px-4 font-sans font-bold"></p>
+        <button id="retry-btn" class="pixel-btn">RETRY</button>
+    </div>
+
+    <!-- ライフ回復ボタン -->
+    <div id="life-recovery-container">
+        <div id="life-recovery-text">TOUCH!!</div>
+        <button id="life-recovery-btn">💖</button>
+    </div>
+
+    <!-- スマホ用操作パネル -->
+    <div id="mobile-controls">
+        <div class="btn-group">
+            <div class="control-btn" id="btn-left">◀</div>
+            <div class="control-btn" id="btn-right">▶</div>
+        </div>
+        <div class="control-btn" id="btn-jump">▲</div>
+    </div>
+</div>
+
+<script>
+    // --------------------------------------------------------
+    // 英文法データ (Lesson 6 〜 10)
+    // --------------------------------------------------------
+    const rawData = `I have (      ) heard the news.|just|yet|still|ever|0
+I have (      ) my cell phone.|lose|lost|losing|to lose|1
+I have met Judy's brother (      ).|two|second|twice|double|2
+She has lived in Paris (      ) three years.|during|for|since|in|1
+He has (      ) watching TV since this morning.|be|been|being|was|1
+I haven't seen him (      ).|lately|recent|nowadays|just|0
+I received a letter from him six months (      ).|before|since|ago|past|2
+The welcome party has (      ) started.|just|yet|still|ever|0
+I've (      ) seen such a strange animal.|never|ever|not|always|0
+Ken and Jenny have known each other (      ) last year.|from|since|for|in|1
+I haven't finished reading the magazine (      ).|already|just|yet|still|2
+How (      ) have you wanted to be a pilot?|long|much|many|far|0
+Mayu has (      ) to Singapore many times.|gone|been|visited|arrived|1
+It has been (      ) since last night.|rain|rained|raining|to rain|2
+The city bus has never (      ) late.|be|been|being|was|1
+She has been (      ) in her room since this morning.|study|studied|studying|to study|2
+I have (      ) in Kyoto for five years.|live|living|lived|to live|2
+The train has (      ) left the station.|already|yet|still|ever|0
+I (      ) Nagasaki last year.|visit|visited|have visited|had visited|1
+My father has (      ) tired lately.|be|been|being|to be|1
+Where has Mr. Tamura (      ) since yesterday?|be|been|being|gone|1
+Did you (      ) in Brazil when you were a child?|live|lived|living|have lived|0
+Internet shopping has been popular (      ).|recently|nowadays|at present|those days|0
+I didn't know that. When (      ) you get the information?|have|did|do|are|1
+The restaurant has been (      ) since last month.|close|closing|closed|to close|2
+I have just (      ) at the station.|reach|arrived|get|approach|1
+Three years have (      ) since she moved to Nagano.|past|passed|pass|passing|1
+Mary has been talking to Bob on the phone (      ) more than one hour.|during|since|for|in|2
+He didn't clean the room last week (      ) he was busy.|because|why|so|that|0
+I have (      ) Kyoto twice.|been|visited|gone|arrived|1
+She has liked this stuffed bear (      ) she was a child.|for|since|from|when|1
+Jim has (      ) the mountain twice.|climb|climbed|climbing|to climb|1
+Ann has (      ) written the report.|just|yet|ever|still|0
+I have (      ) seen such beautiful pictures.|never|ever|not|didn't|0
+(      ) long has Mr. Wood owned this farm?|What|How|When|Which|1
+Jeff looks tired. He has (      ) swimming for two hours.|be|been|being|to be|1
+"When (      ) you buy the bike?" "Last Sunday."|do|have|did|are|2
+"Do you know Ryan?" "Yes. We have (      ) good friends for a long time."|be|been|become|gotten|1
+I didn't (      ) Mike last week.|see|saw|seen|seeing|0
+I'm sorry. I haven't finished my work (      ).|already|yet|still|never|1
+I (      ) at a seaside hotel in Kobe yesterday.|stay|stayed|have stayed|had stayed|1
+Summer has (      ).|come|came|coming|to come|0
+Mr. Morris has been (      ) baseball players’ autographs since he was a high school student.|collect|collected|collecting|to collect|2
+We have (      ) a lot of rain lately.|had|has|having|to have|0
+Have you (      ) been to Italy?|never|ever|yet|already|1
+The restaurant hasn't opened (      ).|yet|already|still|just|0
+Beth has (      ) glasses for ten years.|wear|wore|worn|wearing|2
+Jack has (      ) a popular singer for three years.|be|been|become|got|1
+Linda has never (      ) sushi before.|eat|ate|eaten|eating|2
+I have (      ) my wallet.|lose|lost|losing|to lose|1
+Mr. Miller has (      ) to Los Angeles.|go|went|gone|going|2
+Mary has lived in Nara (      ) last year.|for|since|from|during|1
+My mother has been (      ) for an hour.|cook|cooked|cooking|to cook|2
+Peter has been (      ) of this problem since yesterday.|think|thought|thinking|to think|2
+I have never (      ) such a dirty sea.|see|saw|seen|seeing|2
+I have (      ) sent an invitation card to Kate.|yet|already|still|ever|1
+My mother has been in hospital (      ) Thursday.|since|for|during|from|0
+I have (      ) a panda three times.|see|saw|seen|seeing|2
+Have you finished your homework (      )?|already|yet|still|ever|1
+How long have you (      ) him?|know|knew|known|knowing|2
+Her husband has been (      ) for five years.|die|died|dead|dying|2
+The party had (      ) started when we arrived.|yet|already|still|ever|1
+I had never (      ) an opera until I visited Italy.|see|saw|seen|seeing|2
+She had lived in Paris for three years (      ) she came to Japan.|before|after|since|until|0
+We had been (      ) soccer for an hour when it started to rain.|play|played|playing|to play|2
+I heard that Fred (      ) returned to Canada.|has|have|had|was|2
+The party will (      ) started by the time we arrive.|has|have|had|be|1
+I'll have seen the movie three times (      ) I see it again.|if|though|unless|until|0
+They will have been married (      ) 20 years next year.|during|for|since|in|1
+She had been angry with me (      ) I apologized to her.|by|until|since|after|1
+When she called me, I (      ) just arrived home.|have|has|had|was|2
+I had never met the principal (      ) I spoke with him at the school party.|until|by|since|after|0
+She had lived in Canada until she (      ) fifteen.|turn|turned|has turned|had turned|1
+Before I introduced him to Lisa, he (      ) already talked with her.|has|have|had|was|2
+Mao had been (      ) for one hour when her mother came in her room.|sleep|slept|sleeping|to sleep|2
+Takashi had never done volunteer work until he (      ) high school.|enter|entered|has entered|had entered|1
+Shohei had been (      ) for three hours when his smartphone rang.|drive|drove|driven|driving|3
+You will (      ) received the letter by tomorrow.|has|have|had|be|1
+I remembered I had (      ) the woman in the train a week before.|see|saw|seen|seeing|2
+I had been looking for you for one hour when you (      ).|appear|appeared|have appeared|had appeared|1
+I will have read the book five times if I (      ) it one more time.|read|will read|have read|had read|0
+We talked about the movie which we had (      ) before.|see|saw|seen|seeing|2
+I will have finished my homework (      ) the time my mother comes back.|until|by|on|in|1
+I will have (      ) a teacher for three years next year.|be|been|become|being|1
+I knew that he (      ) won first prize in the competition.|has|have|had|was|2
+How many times will you have visited the zoo if you (      ) there again?|go|will go|went|have gone|0
+She had been ill in bed (      ) a week until yesterday.|during|for|since|in|1
+Billy will have already finished dinner (      ) the time I get home.|until|by|at|in|1
+They will have (      ) each other for five years next month.|know|knew|known|knowing|2
+When he reached the building, the conference had (      ) started.|yet|already|still|ever|1
+They will (      ) used this table for 30 years next month.|has|have|had|be|1
+Mayu has lived in Nagano (      ) she was born.|for|since|from|when|1
+I will have (      ) reading this book by this time tomorrow.|finish|finished|finishing|to finish|1
+I recognized the boy immediately. I (      ) met him once.|have|has|had|was|2
+We had (      ) playing cards for many hours when he came.|be|been|being|was|1
+I will have (      ) to the theme park ten times if I go there again.|gone|been|visited|arrived|1
+Did you hear that Jack (      ) moved to Chicago?|has|have|had|was|2
+He had (      ) seen the Pacific Ocean until he went to Nagoya.|never|ever|not|always|0
+By the end of this year I will have (      ) living in Canada for twenty years.|be|been|being|to be|1
+Kevin had belonged to a soccer team (      ) he got injured.|by|until|since|after|1
+They had (      ) each other for many years when they were in the same class.|know|knew|known|knowing|2
+I will have seen a koala three times if I (      ) it again.|see|will see|saw|have seen|0
+Please call me at 1:00 p.m. I will have finished lunch (      ) that time.|until|by|on|in|1
+Mika wore the shoes which her mother (      ) bought for her ten years ago to the party.|has|have|had|was|2
+We will have (      ) in Sydney for five years next summer.|be|been|being|gone|1
+Yesterday I knew that Jane (      ) passed the exam.|has|have|had|was|2
+I had (      ) waiting there for an hour when he showed up.|be|been|being|was|1
+As it (      ) rained the day before, the grass was wet.|has|have|had|was|2
+Didn't you think that Bob (      ) broken the vase?|has|have|had|was|2
+My grandfather will have been (      ) for 10 years next September.|die|died|dead|dying|2
+We had been watching the Olympic Games (      ) summer vacation started.|for|since|from|when|3
+I believed that Ted (      ) gone to Brazil.|has|have|had|was|2
+Takashi will (      ) found his passport by tomorrow morning.|has|have|had|be|1
+Mr. Parker had been teaching at this school (      ) he went back to Canada.|by|until|since|after|1
+He came to school at last. He (      ) been in hospital for three months.|has|have|had|was|2
+She (      ) a letter and showed it to me.|write|writes|wrote|had written|2
+Ken is (      ) playing the guitar in his room when he is free.|always|sometimes|never|usually|0
+He (      ) a job in this town last year.|get|gets|got|has got|2
+Did you hear that Mark (      ) saved a drowning boy?|has|have|had|was|2
+It is getting (      ) lately.|hot|hotter|hottest|hotly|1
+Lisa has (      ) playing this piece for a month.|be|been|being|to be|1
+The children were (      ) when their mother entered the room.|sleep|slept|sleeping|to sleep|2
+When Mr. Taylor visited her, she (      ) already opened the box.|has|have|had|was|2
+Ryo is coming back to Japan at this time (      ) month.|last|next|this|past|1
+I have not seen Judy (      ) she quit her job.|for|since|from|when|1
+The air (      ) thin at high altitudes.|is|are|was|were|0
+The construction will (      ) continued for three years next month.|has|have|had|be|1
+Five years (      ) passed since Nozomi and Stan got married.|has|have|had|are|1
+Cathy has (      ) to the US.|go|went|gone|being|2
+We have been (      ) the machine since yesterday evening.|repair|repaired|repairing|to repair|2
+He had never (      ) a plane until he was a college student.|take|took|taken|taking|2
+She was (      ) breakfast when I called on her.|have|had|having|to have|2
+As soon as I (      ) tickets, I'll tell you.|get|will get|got|have got|0
+They had been (      ) this issue for five hours when I saw them.|discuss|discussed|discussing|to discuss|2
+Sound (      ) faster in water than in air.|travel|travels|traveled|traveling|1
+I (      ) to a drama club at high school.|belong|belongs|belonged|am belonging|2
+The same problem (      ) yesterday.|occur|occurs|occurred|has occurred|2
+Please remember him if you (      ) Hiroshima.|visit|will visit|visited|have visited|0
+Are you (      ) to buy a new bicycle today?|go|went|gone|going|3
+When the project started, it (      ) been five years since it was planned.|has|have|had|was|2
+He was asking me questions while we (      ) waiting for the train.|are|were|have been|had been|1
+She didn't know that he (      ) moved to Saitama.|has|have|had|was|2
+My father usually (      ) our dog for a walk after dinner.|take|takes|took|taking|1
+He (      ) ill in bed today.|is|has been|was|had been|0
+I will be (      ) in Okinawa about this time tomorrow.|dive|dived|diving|to dive|2
+She (      ) play the piano.|can|must to|needs|ought|0
+You (      ) use my cell phone.|can|need|ought|had|0
+"(      ) you open the door?" "All right."|Must|May|Can|Shall|2
+An accident (      ) happen at any time.|must|can|shall|ought|1
+The rumor (      ) be true.|can't|mustn't|shouldn't|needn't|0
+You'll be (      ) to see the stars tonight.|possible|capable|able|likely|2
+We (      ) able to reach the top of the mountain in two hours.|are|were|have|had|1
+You (      ) use your cell phone here.|aren't|couldn't to|don't have|can't|3
+(      ) I use your cell phone?|Must|Can|Will|Shall|1
+"(      ) I ask you a question?" "Sure."|May|Must|Will|Would|0
+He (      ) be at home.|may|can to|needs|ought|0
+You (      ) not come in.|may|don't|aren't|haven't|0
+You (      ) get some sleep.|must|have|need|ought|0
+You (      ) not take pictures here.|must|do|have|are|0
+I have (      ) go to the dentist today.|for|to|in|at|1
+You (      ) have to take off your shoes.|must not|don't|aren't|haven't|1
+He (      ) be tired.|must|has to|need|ought|0
+I had (      ) wait for two hours.|for|to|in|at|1
+You will (      ) to wait long.|must|need|have|ought|2
+You (      ) not take off your shoes.|must|need|do|have|1
+You (      ) take off your shoes.|must|need|have|ought|0
+He (      ) be tired.|can't|mustn't|hasn't to|needn't|0
+I (      ) take care of my sister today.|cannot|must not|may not|should not|3
+You (      ) work in casual clothes on Fridays.|can|need|ought|must to|0
+(      ) I have a glass of water?|Must|Will|Can|Shall|2
+Anything (      ) happen in life.|can|must|shall|ought|0
+He can't be absent without any reason. He (      ) be sick.|may|can to|needs|ought|0
+Miki (      ) able to swim 100 meters yesterday.|is|was|has|had|1
+You (      ) want to try some delicious dishes here in Rome.|may|must|can|shall|0
+"Can I touch these animals?" "No, you (      ) not. Some of them are poisonous."|must|need|do|have|0
+Alice had a fever yesterday. She (      ) not come to the party today.|may|must|can|does|0
+The concert will start in ten minutes. We (      ) hurry, or we miss it!|must|may|can|might|0
+We (      ) have to wear a jacket because it’s already 32 degrees.|mustn't|don't|aren't|haven't|1
+(      ) he have to see a doctor?|Do|Does|Is|Has|1
+I (      ) go shopping with you next week.|can|must to|needs|ought|0
+It (      ) be a joke.|can't|mustn't|hasn't to|needn't|0
+She (      ) to take care of the children all day yesterday.|must|had|should|ought|1
+(      ) I eat lunch here?|Must|Could|Will|Shall|1
+She (      ) be in trouble.|may|can to|needs|ought|0
+You (      ) not eat just before bedtime.|must|do|have|are|0
+Yuta (      ) not agree with your opinion.|may|must|can|does|0
+Emma hasn't been (      ) to get information about it yet.|possible|capable|able|likely|2
+You (      ) have to answer that question in a hurry.|mustn't|don't|aren't|haven't|1
+Where (      ) I get a bus ticket?|can|must|ought|have|0
+"Can you lend me your notebook for a few days?" "I'm sorry I (      )."|can't|mustn't|don't|am not|0
+You (      ) see the movie. It's very exciting.|must|may|can|might|0
+She (      ) be a wonderful teacher.|must|has to|need|ought|0
+If you need the book, you (      ) buy it.|may|must|shall|need|0
+You (      ) have to pay shipping for these books.|mustn't|don't|aren't|haven't|1
+She won't be (      ) to come to see you tomorrow.|possible|capable|able|likely|2
+(      ) you write down your address here?|Must|Could|May|Shall|1
+He said nothing. He (      ) be angry.|may|can to|needs|ought|0
+They (      ) be the students from that high school.|must|have to|need|ought|0
+You (      ) not talk in such a loud voice here.|must|do|have|are|0
+That man (      ) be Jack. He is in Paris now.|cannot|must not|may not|should not|0
+She will (      ) to tell the truth soon.|must|need|have|ought|2
+(      ) she drive a car?|Can|Does|Is|Has|0
+He (      ) be in his room.|may|can to|needs|ought|0
+You (      ) to wash your hands before meals.|must|have|need|should|1
+Beth (      ) to be there by five.|must|had|should|ought|1
+You (      ) have to wear a jacket in the office.|mustn't|don't|aren't|haven't|1
+Tom (      ) be sick.|cannot|must not|may not|should not|0
+I haven't (      ) able to talk to him lately.|be|been|being|was|1
+You (      ) not play the guitar late at night.|should|ought|have|are|0
+A terrible accident like this (      ) occur again.|can|must|shall|ought|0
+Young people (      ) live comfortably in such a small village.|cannot|must not|may not|do not|0
+You (      ) have to stand outside.|mustn't|don't|aren't|haven't|1
+You (      ) not smoke here.|must|do|have|are|0
+Sho (      ) able to run 100 meters in 11 seconds yesterday.|is|was|has|had|1
+(      ) I see your passport?|May|Must|Will|Would|0
+You (      ) not sleep in class.|must|do|have|are|0
+If you are tired, you (      ) have to go out with us.|mustn't|don't|aren't|haven't|1
+That man (      ) be the criminal.|must|has to|need|ought|0
+(      ) they able to cross the river?|Are|Were|Have|Did|1
+A war (      ) break out between the two countries.|may|can to|needs|ought|0
+You (      ) have to water the potted plant every day.|mustn't|don't|aren't|haven't|1
+(      ) you tell me how to use this computer?|Must|Could|May|Shall|1
+He (      ) to walk home in the rain yesterday.|must|had|should|ought|1
+You (      ) be more careful.|should|ought|had|need|0
+They (      ) to arrive here soon.|should|ought|had|must|1
+You (      ) better see a doctor.|should|had|would|ought|1
+You had better (      ) go to school today.|not|to not|not to|don't|0
+It (      ) rain this afternoon.|will|used to|ought|had better|0
+I'll (      ) my homework after dinner.|do|doing|to do|did|0
+The door (      ) open.|wouldn't|shouldn't|mustn't|needn't|0
+"(      ) you open the door?" "Sure."|Must|Will|May|Shall|1
+They (      ) be on the island by now.|will|used to|ought|had better|0
+Babies (      ) cry.|will|used to|ought|had better|0
+We (      ) often go to the movies.|would|should|used|had|0
+My little sister (      ) eat vegetables.|won't|shouldn't|mustn't|needn't|0
+(      ) you come in?|Won't|Shouldn't|Mustn't|Needn't|0
+She (      ) be in bed by now.|would|used|ought|had better|2
+I (      ) to walk to school with my friends.|used|would|should|had better|0
+There (      ) to be a theater in the town.|used|would|should|had better|0
+"(      ) I open the window?" "Yes, please."|Shall|Will|Would|Do|0
+"(      ) we go to a movie tomorrow?" "Yes, let's."|Shall|Will|Would|Do|0
+You (      ) keep a diary in English.|should|ought|had|need|0
+He (      ) to be on his way to London from Paris now.|should|ought|had|must|1
+Children (      ) better follow their parents' advice.|should|had|would|ought|1
+My father (      ) be in the plane now.|will|used to|ought|had better|0
+They (      ) often go to that park when they were children.|would|should|used|had|0
+Computers (      ) sometimes freeze up.|will|used to|ought|had better|0
+"Did you water the plant?" "Oh, I forgot! I'll (      ) now."|do|doing|to do|did|0
+They (      ) believe the President's words.|wouldn't|shouldn't|mustn't|needn't|0
+(      ) you carry this suitcase to my room?|Will|Must|May|Shall|0
+(      ) I help you move the table?|Shall|Will|Would|Do|0
+This building (      ) to be a famous museum.|used|would|should|had better|0
+He (      ) often fight with his brother when he was a child.|would|should|used|had|0
+(      ) I play the piano during the ceremony?|Shall|Will|Would|Do|0
+She (      ) to go to bed early.|used|would|should|had better|0
+You had better (      ) stay up late every night.|not|to not|not to|don't|0
+We (      ) to turn off the TV when we don't watch it.|should|ought|had|must|1
+The key (      ) come out of the lock.|wouldn't|shouldn't|mustn't|needn't|0
+The boys (      ) keep quiet.|won't|shouldn't|mustn't|needn't|2
+Human beings (      ) make mistakes.|will|used to|ought|had better|0
+"(      ) we go for a walk in the park?" "Yes, let's."|Shall|Will|Would|Do|0
+You'd (      ) keep your word.|should|had|better|ought|2
+My mother (      ) be at my grandmother's house by now.|should|ought|had|need|0
+I (      ) go out with her tomorrow.|will|used to|ought|had better|0
+You were late again! You (      ) get up earlier.|should|ought|had|need|0
+(      ) I introduce you to her?|Shall|Will|Would|Do|0
+Shinichi (      ) often play soccer in the park when he was a child.|would|should|used|had|0
+Old people (      ) complain to young people.|will|used to|ought|had better|0
+She (      ) accept his offer.|wouldn't|shouldn't|mustn't|needn't|0
+Parents (      ) be models for their children.|should|ought to|had better|used to|0
+My father (      ) often tell me the story.|would|should|used|had|0
+"(      ) we have lunch in that new restaurant?" "No, let's not."|Shall|Will|Would|Do|0
+You had (      ) ask his opinion before you decide.|should|better|would|ought|1
+This door (      ) to remain closed at any time.|used|would|should|had better|0
+He (      ) be a great scholar.|will|used to|ought|had better|0
+She (      ) come back.|should|ought|had|need|0
+He (      ) to be a great baseball player.|used|would|should|had better|0
+Lisa (      ) be in New York now.|will|used to|ought|had better|0
+I sent a letter to her yesterday. It (      ) reach her soon.|should|ought|had|need|0
+(      ) you sit down, please?|Will|Shall|Must|May|0
+I (      ) be an astronaut in the future.|will|used to|ought|had better|0
+You had better (      ) play in the snow today.|not|to not|not to|don't|0
+I (      ) often stand reading in the bookstore after school.|would|should|used|had|0
+You are wrong. You ought (      ) to bother her.|not|to not|no|don't|0
+You look tired. (      ) I make you a cup of coffee?|Shall|Will|Would|Do|0
+I (      ) to go to school with my sister.|used|would|should|had better|0
+The hiccups (      ) stop.|won't|shouldn't|mustn't|needn't|0
+You (      ) not say such a thing to your mother.|should|ought|had|need|0
+(      ) you open the window, please?|Would|Shall|Must|May|0
+(      ) you go out tonight?|Won't|Shouldn't|Mustn't|Needn't|0
+Our baseball team (      ) win the game.|will|used to|ought|had better|0
+There (      ) to be an old hospital on the hillside.|used|would|should|had better|0
+You (      ) drive more slowly.|should|ought|had|need|0
+Mr. Hill (      ) to live in Kyoto.|used|would|should|had better|0
+He must (      ) had a good rest.|have|has|had|having|0
+I may (      ) left the key at home.|have|has|had|having|0
+She can't (      ) made such a mistake.|have|has|had|having|0
+The accident could (      ) been much worse.|have|has|had|having|0
+He should (      ) arrived home by now.|have|has|had|having|0
+Can my sister (      ) done it?|have|has|had|having|0
+He could (      ) received treatment.|have|has|had|having|0
+I should (      ) taken his advice.|have|has|had|having|0
+We needn't (      ) hurried.|have|has|had|having|0
+I (      ) like to make a reservation.|would|should|could|might|0
+I would (      ) stay home than go out.|rather|better|well|like|0
+He may (      ) win.|well|good|better|best|0
+We might as (      ) go in the rain. It will never stop.|well|good|better|best|0
+You (      ) have to sit quietly.|only|just|merely|simply|0
+You cannot be (      ) careful when you drive.|too|very|so|much|0
+I cannot (      ) feeling sorry for her.|help|stop|avoid|quit|0
+(      ) you like to join us?|Would|Should|Could|Might|0
+Yes, I'd (      ) that.|like|love|prefer|want|1
+Sorry, I (      ).|can't|mustn't|shouldn't|needn't|0
+I would rather (      ) go out today.|not|to not|not to|don't|0
+You may (      ) feel like that.|well|good|better|best|0
+You might as well throw your money away (      ) spend it on such a thing.|as|than|to|for|0
+All you have to do (      ) do|is|are|was|were|0
+I cannot help (      ) feel sorry for her.|but|to|for|in|0
+I cannot (      ) feel sorry for her.|but|to|for|in|0
+I (      ) have lost my wallet.|might|ought|had|need|0
+He (      ) not have hit a homerun against the pitcher.|could|must|should|need|0
+Steve (      ) have had a job interview yesterday.|should|must to|ought|had better|0
+Her car is not in the garage. She (      ) have left home in the morning.|must|should|ought to|need not|0
+The damage (      ) have been bigger.|could|must to|ought|had better|0
+You (      ) not have listened to his speech from the beginning to the end.|need|ought|must|had|0
+They (      ) have reached agreement yesterday.|could|must to|ought|had better|0
+The couple (      ) have bought a bigger house before the birth of their first baby.|should|must to|ought|had better|0
+Scott (      ) not have worried about his mistakes.|need|ought|must|had|0
+The boy (      ) to have opened the gift yesterday.|ought|should|must|had|0
+I might as (      ) do it today.|well|good|better|best|0
+We cannot be (      ) nice to a stranger in need.|too|very|so|much|0
+I may as well say nothing (      ) make excuses.|as|than|to|for|0
+I couldn't (      ) smiling at the sight.|help|stop|avoid|quit|0
+I would (      ) to participate in the program.|like|love|prefer|want|0
+You (      ) have to join us.|only|just|merely|simply|0
+Aki (      ) have finished her homework earlier.|should|must to|ought|had better|0
+They (      ) not have taken the job.|need|ought|must|had|0
+The result (      ) have been different.|could|must to|ought|had better|0
+The fans of the team (      ) have felt disappointed.|must|should|ought to|need not|0
+She may (      ) get angry.|well|good|better|best|0
+I (      ) have left my camera in my room.|may|ought|had|need|0
+You (      ) have bought such an expensive bag.|shouldn't|mustn't|can't|needn't|0
+Parents may (      ) worry about their children's future.|well|good|better|best|0
+Kate couldn't (      ) refusing his proposal.|help|stop|avoid|quit|0
+(      ) you like to visit the aquarium with us next Sunday?|Would|Should|Could|Might|0
+I would (      ) climb the mountain than go to the beach.|rather|better|well|like|0
+You (      ) have to wait here.|only|just|merely|simply|0
+John (      ) have missed the train.|must|should|ought to|need not|0
+The girl (      ) have received the letter.|should|must to|ought|had better|0
+You cannot start studying (      ) early.|too|very|so|much|0
+The suspect (      ) have dropped into the shop.|could|must to|ought|had better|0
+I would (      ) to see the movie.|like|love|prefer|want|0
+You might (      ) be moved when you see it.|well|good|better|best|0
+Mary (      ) have taken the bus by mistake.|might|ought|had|need|0
+He (      ) not have been in the library.|could|must|should|need|0
+You (      ) not have come here so early.|need|ought|must|had|0
+Why didn't Ted take the exam? He (      ) have passed it.|could|must to|ought|had better|0
+You look sleepy. You (      ) go to bed now.|should|ought|had|need|0
+It was a great party. You (      ) have come.|should|must to|ought|had better|0
+Where is my ticket? I (      ) have left it at home.|may|ought|had|need|0
+I would rather (      ) discuss this matter.|not|to not|not to|don't|0
+I may as (      ) wait here. The bus will come soon.|well|good|better|best|0
+I cannot (      ) thinking about her.|help|stop|avoid|quit|0
+You cannot be (      ) kind to your grandparents.|too|very|so|much|0
+(      ) you like to have another cup of tea?|Would|Should|Could|Might|0
+She might as well do it at once (      ) postpone it.|as|than|to|for|0
+You (      ) not have given your real name.|need|ought|must|had|0
+We couldn't help (      ) shout the moment Japan won the game.|but|to|for|in|0
+I'd (      ) sleep more than go on a picnic.|rather|better|well|like|0
+She (      ) have told a lie.|must|should|ought to|need not|0
+He (      ) have parked his car there.|cannot|must not|may not|should not|0
+I would (      ) to take a day off next Thursday.|like|love|prefer|want|0
+There (      ) have been trouble on his way home.|could|must to|ought|had better|0`;
+
+    const wordData = rawData.trim().split('\n').map(line => {
+        const parts = line.split('|');
+        if (parts.length === 6) {
+            return {
+                question: parts[0],
+                options: [parts[1], parts[2], parts[3], parts[4]],
+                ansIndex: parseInt(parts[5], 10)
+            };
+        }
+        return null;
+    }).filter(v => v !== null);
+
+    if (wordData.length === 0) {
+        wordData.push({ question: "Error", options: ["A", "B", "C", "D"], ansIndex: 0 });
+    }
+
+    // --------------------------------------------------------
+    // ゲーム設定・グローバル変数
+    // --------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const GAME_WIDTH = 1200;
+    const GAME_HEIGHT = 600;
+    const FLOOR_Y = GAME_HEIGHT - 60;
+
+    function resizeCanvas() {
+        const windowRatio = window.innerWidth / window.innerHeight;
+        const gameRatio = GAME_WIDTH / GAME_HEIGHT;
+        if (windowRatio < gameRatio) {
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = (window.innerWidth / gameRatio) + 'px';
+        } else {
+            canvas.style.width = (window.innerHeight * gameRatio) + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+        }
+        canvas.width = GAME_WIDTH;
+        canvas.height = GAME_HEIGHT;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const playerImage = new Image();
+    playerImage.src = "https://github.com/shojinottenglish/mario1/blob/main/mario2.png?raw=true";
+
+    let synth, noiseSynth;
+    let isAudioInitialized = false;
+
+    function initAudio() {
+        if (isAudioInitialized) return;
+        try {
+            synth = new Tone.Synth({ oscillator: { type: "square" }, envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.1 } }).toDestination();
+            noiseSynth = new Tone.NoiseSynth({ noise: { type: "white" }, envelope: { attack: 0.01, decay: 0.1, sustain: 0 } }).toDestination();
+            isAudioInitialized = true;
+        } catch(e) {
+            console.warn("Tone.js init failed", e);
+        }
+    }
+
+    function playSound(type) {
+        if (!isAudioInitialized) return;
+        try {
+            if (type === 'jump') synth.triggerAttackRelease("C4", "8n");
+            if (type === 'correct') synth.triggerAttackRelease("E5", "8n", Tone.now(), 0.5);
+            if (type === 'wrong') synth.triggerAttackRelease("C3", "4n");
+            if (type === 'enemy') noiseSynth.triggerAttackRelease("16n");
+            if (type === 'star') synth.triggerAttackRelease("G5", "16n");
+        } catch(e) {}
+    }
+
+    // --------------------------------------------------------
+    // クラス定義
+    // --------------------------------------------------------
+    class Player {
+        constructor() {
+            this.width = 200;
+            this.height = 250;
+            this.upKeyHeld = false;
+            this.reset();
+        }
+        reset() {
+            this.x = 200;
+            this.y = FLOOR_Y - this.height;
+            this.vx = 0;
+            this.vy = 0;
+            this.speed = 6;
+            this.jumpPower = -16;
+            this.gravity = 0.6;
+            this.grounded = false;
+            this.invincibleTimer = 0;
+            this.facingRight = true;
+            this.upKeyHeld = false;
+        }
+        update(keys) {
+            if (this.invincibleTimer > 0) this.invincibleTimer--;
+
+            let currentSpeed = starModeTimer > 0 ? this.speed * 1.5 : this.speed;
+            if (keys.left) { this.vx = -currentSpeed; this.facingRight = false; }
+            else if (keys.right) { this.vx = currentSpeed; this.facingRight = true; }
+            else { this.vx *= 0.8; }
+
+            this.x += this.vx;
+            if (this.x < 0) this.x = 0;
+
+            if (keys.up && !this.upKeyHeld) {
+                this.vy = this.jumpPower;
+                this.grounded = false;
+                playSound('jump');
+                this.upKeyHeld = true;
+            }
+            if (!keys.up) {
+                this.upKeyHeld = false;
+            }
+
+            this.vy += this.gravity;
+            this.y += this.vy;
+
+            if (this.y + this.height > FLOOR_Y) {
+                this.y = FLOOR_Y - this.height;
+                this.vy = 0;
+                this.grounded = true;
+            } else {
+                this.grounded = false;
+            }
+        }
+        draw(ctx, cameraX) {
+            if (this.invincibleTimer > 0 && Math.floor(frameCount / 5) % 2 === 0) return;
+
+            ctx.save();
+            ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            if (!this.facingRight) ctx.scale(-1, 1);
+            
+            if (starModeTimer > 0) {
+                ctx.filter = 'sepia(1) hue-rotate(-50deg) saturate(3) brightness(1.2)';
+            }
+
+            if (playerImage.complete) {
+                ctx.drawImage(playerImage, -this.width / 2, -this.height / 2, this.width, this.height);
+            } else {
+                ctx.fillStyle = "red";
+                ctx.fillRect(-this.width / 2, -this.height / 2, this.width, this.height);
+            }
+            ctx.restore();
+        }
+    }
+
+    class Block {
+        constructor(x, y, width, text, isCorrect) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = 80;
+            this.text = text;
+            this.isCorrect = isCorrect;
+            this.active = true;
+            this.hitTimer = 0;
+            this.baseY = y;
+        }
+        update() {
+            if (this.hitTimer > 0) {
+                this.hitTimer--;
+                this.y = this.baseY - Math.sin((20 - this.hitTimer) * Math.PI / 20) * 15;
+            } else {
+                this.y = this.baseY;
+            }
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.translate(this.x - cameraX, this.y);
+            if (this.active) {
+                ctx.fillStyle = "#E49B0F";
+            } else {
+                ctx.fillStyle = "#666666";
+            }
+            ctx.fillRect(0, 0, this.width, this.height);
+            ctx.strokeStyle = "#8B4513";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(0, 0, this.width, this.height);
+
+            // 文字サイズを大きくし、はみ出す場合は自動縮小
+            ctx.fillStyle = "white";
+            let fontSize = 28;
+            ctx.font = `bold ${fontSize}px 'Noto Sans JP'`;
+            let textWidth = ctx.measureText(this.text).width;
+            
+            while (textWidth > this.width - 20 && fontSize > 12) {
+                fontSize -= 2;
+                ctx.font = `bold ${fontSize}px 'Noto Sans JP'`;
+                textWidth = ctx.measureText(this.text).width;
+            }
+
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(this.text, this.width / 2, this.height / 2);
+            ctx.restore();
+        }
+        hit() {
+            if (!this.active) return false;
+            this.hitTimer = 20;
+            return true;
+        }
+    }
+
+    class QuestionGroup {
+        constructor(startX, wordObj) {
+            this.startX = startX;
+            this.word = wordObj;
+            this.blocks = [];
+            this.active = true;
+            this.isAnswered = false; // 回答済みフラグを追加
+            
+            // 正解のテキストを取得
+            const correctAnswerText = this.word.options[this.word.ansIndex];
+            
+            // 不正解のテキストを抽出
+            let incorrectOptions = this.word.options.filter((_, index) => index !== this.word.ansIndex);
+            
+            // 不正解をシャッフルして2つ取り出す
+            incorrectOptions.sort(() => Math.random() - 0.5);
+            const selectedIncorrect = incorrectOptions.slice(0, 2);
+            
+            // 正解1つ ＋ ランダムな不正解2つ で3択の配列を作成
+            let options = [
+                { text: correctAnswerText, isCorrect: true },
+                { text: selectedIncorrect[0], isCorrect: false },
+                { text: selectedIncorrect[1], isCorrect: false }
+            ];
+            
+            // 3つの選択肢の並び順をシャッフル
+            options.sort(() => Math.random() - 0.5);
+
+            const blockWidth = 260;
+            const spacing = 50;
+            this.endX = startX + (blockWidth * 3) + (spacing * 2);
+            
+            let cx = this.startX;
+            for (let i = 0; i < 3; i++) {
+                this.blocks.push(new Block(cx, 130, blockWidth, options[i].text, options[i].isCorrect));
+                cx += blockWidth + spacing;
+            }
+        }
+    }
+
+    class Enemy {
+        constructor(x, diffMult = 1.0) {
+            this.width = 80;
+            this.height = 80;
+            this.active = true;
+            this.startX = x;
+            this.x = x;
+            this.y = FLOOR_Y - this.height;
+            const baseSpeed = 2 + Math.random();
+            this.vx = (Math.random() > 0.5 ? -baseSpeed : baseSpeed) * diffMult;
+            this.emoji = Math.random() > 0.5 ? "🍄" : "🐢";
+        }
+        update() {
+            this.x += this.vx;
+            if (Math.abs(this.x - this.startX) > 400) {
+                this.vx *= -1;
+            }
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.font = "72px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            if (this.vx > 0) {
+                ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+                ctx.scale(-1, 1);
+                ctx.fillText(this.emoji, 0, 0);
+            } else {
+                ctx.fillText(this.emoji, this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            }
+            ctx.restore();
+        }
+    }
+
+    class Boss {
+        constructor(x, diffMult = 1.0) {
+            this.width = 150;
+            this.height = 150;
+            this.active = true;
+            this.isBoss = true;
+            this.startX = x;
+            this.x = x;
+            this.y = FLOOR_Y - this.height;
+            // ボスは少し速く、不規則に動く
+            const baseSpeed = 3 + Math.random() * 2;
+            this.vx = (Math.random() > 0.5 ? -baseSpeed : baseSpeed) * diffMult;
+            this.vy = 0;
+            this.emoji = "👹"; 
+            this.hp = 3 + Math.floor(currentStage / 3); // ステージが進むごとにHP増加
+            this.maxHp = this.hp;
+            this.hitTimer = 0;
+        }
+        update() {
+            if (this.hitTimer > 0) this.hitTimer--;
+            
+            this.x += this.vx;
+            // 移動範囲を広めに
+            if (Math.abs(this.x - this.startX) > 600) {
+                this.vx *= -1;
+            }
+            
+            // たまにジャンプする（手ごわさの演出）
+            if (Math.random() < 0.015 * currentStage && this.y === FLOOR_Y - this.height) {
+                this.vy = -16;
+            }
+            
+            // 重力
+            this.vy += 0.6;
+            this.y += this.vy;
+            if (this.y + this.height > FLOOR_Y) {
+                this.y = FLOOR_Y - this.height;
+                this.vy = 0;
+            }
+        }
+        draw(ctx, cameraX) {
+            ctx.save();
+            ctx.font = "120px Arial";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            
+            if (this.hitTimer > 0) {
+                ctx.globalAlpha = 0.5; // ダメージを受けた時に点滅
+            }
+
+            if (this.vx > 0) {
+                ctx.translate(this.x - cameraX + this.width / 2, this.y + this.height / 2);
+                ctx.scale(-1, 1);
+                ctx.fillText(this.emoji, 0, 0);
+            } else {
+                ctx.fillText(this.emoji, this.x - cameraX + this.width / 2, this.y + this.height / 2);
+            }
+            ctx.restore();
+            
+            // HPバーの描画
+            if (this.active) {
+                ctx.fillStyle = "black";
+                ctx.fillRect(this.x - cameraX, this.y - 20, this.width, 15);
+                ctx.fillStyle = "#FF1493";
+                const hpWidth = (this.width - 4) * (this.hp / this.maxHp);
+                ctx.fillRect(this.x - cameraX + 2, this.y - 18, hpWidth > 0 ? hpWidth : 0, 11);
+                
+                ctx.fillStyle = "white";
+                ctx.font = "bold 12px Arial";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText("BOSS", this.x - cameraX + this.width / 2, this.y - 12);
+            }
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.vy = (Math.random() - 0.5) * 10 - 2;
+            this.life = 30 + Math.random() * 20;
+            this.maxLife = this.life;
+            this.color = color;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += 0.2;
+            this.life--;
+        }
+        draw(ctx, cameraX) {
+            ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x - cameraX, this.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    // --------------------------------------------------------
+    // ゲーム変数とメインループ
+    // --------------------------------------------------------
+    const TOTAL_STAGES = 12; // 全12ステージ
+    const QUESTIONS_PER_STAGE = 15; // 1ステージ15問
+
+    let gameState = 'START';
+    let currentStage = 1;
+    let score = 0;
+    let lives = 3;
+    let combo = 0;
+    let starModeTimer = 0;
+    let frameCount = 0;
+    let isGameLoopRunning = false;
+    let correctCount = 0;
+    let lifeRecoveryTimer = null;
+    
+    let cameraX = 0;
+    let player;
+    let questionGroups = [];
+    let enemies = [];
+    let particles = [];
+    let activeQuestion = null;
+    let shuffledWords = [];
+    let wordIndex = 0;
+
+    const keys = { left: false, right: false, up: false };
+
+    function spawnParticles(x, y, color) {
+        for(let i=0; i<20; i++) particles.push(new Particle(x, y, color));
+    }
+
+    function createStage() {
+        questionGroups = [];
+        enemies = [];
+        let currentX = 800;
+        let difficultyMultiplier = Math.pow(1.1, currentStage - 1);
+        
+        for(let i=0; i<QUESTIONS_PER_STAGE; i++) {
+            if (i === QUESTIONS_PER_STAGE - 1) {
+                // 最後の問題の前にボスを配置
+                currentX += 400; // ボス戦用のスペース
+                enemies.push(new Boss(currentX, difficultyMultiplier));
+                currentX += 800;
+            }
+
+            let wordObj;
+            if (wordIndex < shuffledWords.length) {
+                wordObj = shuffledWords[wordIndex];
+                wordIndex++;
+            } else {
+                wordObj = wordData[Math.floor(Math.random() * wordData.length)];
+            }
+            questionGroups.push(new QuestionGroup(currentX, wordObj));
+            
+            if(Math.random() > Math.max(0.2, 0.7 - difficultyMultiplier * 0.1)) {
+                enemies.push(new Enemy(currentX + 200, difficultyMultiplier));
+            }
+            currentX += 1300;
+        }
+        
+        const goalX = currentX + 500;
+        enemies.push({
+            x: goalX, y: FLOOR_Y - 200, width: 100, height: 200, active: true, isGoal: true,
+            update: function(){},
+            draw: function(ctx, cx) {
+                ctx.fillStyle = "white";
+                ctx.fillRect(this.x - cx + 40, this.y, 10, 200);
+                ctx.fillStyle = "red";
+                ctx.fillRect(this.x - cx + 50, this.y + 20, 60, 40);
+                ctx.font = "bold 20px Arial";
+                ctx.fillText("GOAL!", this.x - cx + 80, this.y - 20);
+            }
+        });
+    }
+
+    function startGame() {
+        shuffledWords = [...wordData].sort(() => Math.random() - 0.5);
+        wordIndex = 0;
+        currentStage = 1;
+        score = 0;
+        correctCount = 0;
+        
+        document.getElementById('life-recovery-container').style.display = 'none';
+        clearTimeout(lifeRecoveryTimer);
+        
+        startNextStage();
+        document.getElementById('start-screen').style.display = 'none';
+    }
+
+    function startNextStage() {
+        player = new Player();
+        createStage();
+        particles = [];
+        frameCount = 0;
+        cameraX = 0;
+        activeQuestion = null;
+        
+        lives = 3;
+        combo = 0;
+        starModeTimer = 0;
+        
+        document.getElementById('game-over-screen').style.display = 'none';
+        document.getElementById('question-box').style.display = 'block';
+        updateUI();
+        
+        gameState = 'PLAYING';
+    }
+
+    function handleAnswer(isCorrect, block) {
+        if (isCorrect) {
+            playSound('correct');
+            correctCount++;
+            let points = 100;
+            
+            if (starModeTimer > 0) {
+                points *= 2;
+            } else {
+                combo++;
+                if (combo >= 3) {
+                    starModeTimer = 600;
+                    combo = 0;
+                    playSound('star');
+                }
+            }
+            
+            score += points;
+            spawnParticles(block.x + block.width/2, block.y, '#FFD700');
+            
+            if (correctCount > 0 && correctCount % 10 === 0) {
+                triggerLifeRecovery();
+            }
+        } else {
+            playSound('wrong');
+            combo = 0;
+            lives--;
+            spawnParticles(block.x + block.width/2, block.y, '#FF0000');
+            
+            if (lives <= 0) {
+                showResultScreen('GAMEOVER', 'GAME OVER', "復習して再挑戦だ！", "RETRY");
+            }
+        }
+        updateUI();
+    }
+
+    function triggerLifeRecovery() {
+        const container = document.getElementById('life-recovery-container');
+        container.style.display = 'block';
+        playSound('star');
+        
+        clearTimeout(lifeRecoveryTimer);
+        lifeRecoveryTimer = setTimeout(() => {
+            container.style.display = 'none';
+        }, 3000);
+    }
+
+    function checkPassedQuestions() {
+        for (let group of questionGroups) {
+            if (!group.isAnswered && group.endX < cameraX) {
+                group.isAnswered = true; 
+                
+                playSound('wrong');
+                combo = 0;
+                lives--;
+                
+                spawnParticles(cameraX + 50, 150, '#FF0000');
+                updateUI();
+                
+                if (lives <= 0) {
+                    showResultScreen('GAMEOVER', 'GAME OVER', "問題を見逃してしまった！復習して再挑戦だ！", "RETRY");
+                }
+            }
+        }
+    }
+
+    function checkCollisions() {
+        const oldTop = player.y - player.vy;
+        const currentTop = player.y;
+
+        questionGroups.forEach(group => {
+            group.blocks.forEach(block => {
+                if (!block.active) return;
+                
+                const blockBottom = block.y + block.height;
+                const blockTop = block.y;
+                const charLeft = player.x + 50;
+                const charRight = player.x + player.width - 50;
+                
+                if (charRight > block.x && charLeft < block.x + block.width) {
+                    if (player.vy < 0 && oldTop >= blockBottom && currentTop <= blockBottom + 20) {
+                        player.y = blockBottom;
+                        player.vy = 2;
+                        if (block.hit()) {
+                            group.isAnswered = true;
+                            group.blocks.forEach(b => b.active = false);
+                            handleAnswer(block.isCorrect, block);
+                        }
+                    }
+                    
+                    const oldBottom = oldTop + player.height;
+                    const currentBottom = player.y + player.height;
+                    if (player.vy > 0 && oldBottom <= blockTop && currentBottom >= blockTop) {
+                        player.y = blockTop - player.height;
+                        player.vy = 0;
+                        player.grounded = true;
+                    }
+                }
+            });
+        });
+
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let enemy = enemies[i];
+            if (!enemy.active) continue;
+
+            if (enemy.isGoal) {
+                if (player.x + player.width > enemy.x) {
+                    if (currentStage >= TOTAL_STAGES) {
+                        showResultScreen('GAMECLEAR', 'GAME CLEAR!', "全問題制覇！おめでとうございます！", "PLAY AGAIN");
+                    } else {
+                        showResultScreen('STAGECLEAR', 'STAGE CLEAR!', `ステージ ${currentStage} をクリア！難易度アップ！`, "NEXT STAGE");
+                    }
+                }
+                continue;
+            }
+
+            const hitX = player.x + player.width - 50 > enemy.x && player.x + 50 < enemy.x + enemy.width;
+            const hitY = player.y + player.height > enemy.y && player.y < enemy.y + enemy.height;
+
+            if (hitX && hitY) {
+                // 踏みつけ判定（ボスの場合は少し判定を甘く/高くする）
+                const headHitMargin = enemy.isBoss ? 40 : 10;
+                if (player.vy > 0 && player.y + player.height - player.vy <= enemy.y + headHitMargin) {
+                    if (enemy.isBoss) {
+                        playSound('enemy');
+                        enemy.hp--;
+                        enemy.hitTimer = 10; // ダメージ演出
+                        player.vy = -16; // 大きくバウンドして連続踏みをしやすくする
+                        spawnParticles(player.x + player.width/2, enemy.y, '#FFD700');
+                        
+                        if (enemy.hp <= 0) {
+                            enemy.active = false;
+                            score += 500; // ボス撃破ボーナス
+                            spawnParticles(enemy.x + enemy.width/2, enemy.y + enemy.height/2, '#FF0000');
+                        }
+                    } else {
+                        playSound('enemy');
+                        score += 50;
+                        enemy.active = false;
+                        player.vy = -10;
+                        spawnParticles(enemy.x, enemy.y, '#FFF');
+                    }
+                    updateUI();
+                } else {
+                    if (player.invincibleTimer <= 0 && starModeTimer <= 0) {
+                        playSound('wrong');
+                        lives--;
+                        combo = 0;
+                        player.invincibleTimer = 60;
+                        // 敵に当たった時に少しノックバックさせる（手ごわさの演出）
+                        player.vx = (player.x < enemy.x) ? -10 : 10;
+                        player.vy = -8;
+                        updateUI();
+                        if (lives <= 0) showResultScreen('GAMEOVER', 'GAME OVER', "敵に当たってしまった！", "RETRY");
+                    } else if (starModeTimer > 0) {
+                        playSound('enemy');
+                        enemy.active = false;
+                        score += enemy.isBoss ? 500 : 50;
+                        spawnParticles(enemy.x, enemy.y, '#FFF');
+                        updateUI();
+                    }
+                }
+            }
+        }
+    }
+
+    function updateUI() {
+        document.getElementById('stage-display').innerText = `STAGE: ${currentStage}/${TOTAL_STAGES}`;
+        document.getElementById('score-display').innerText = `SCORE: ${score}`;
+        document.getElementById('life-display').innerText = '❤️'.repeat(Math.max(0, lives));
+        
+        if (activeQuestion) {
+            document.getElementById('word-en').innerText = activeQuestion.word.question;
+            if (starModeTimer > 0) {
+                document.getElementById('word-en').style.color = '#FF00FF';
+                document.getElementById('question-box').style.borderColor = '#FF00FF';
+            } else {
+                document.getElementById('word-en').style.color = '#FFF';
+                document.getElementById('question-box').style.borderColor = '#E49B0F';
+            }
+        } else {
+            document.getElementById('word-en').innerText = "進んでね！▶";
+        }
+    }
+
+    function drawBackground() {
+        ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        ctx.fillStyle = "#228B22";
+        const bgOffset = (cameraX * 0.2) % GAME_WIDTH;
+        for(let i=0; i<3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(GAME_WIDTH * i - bgOffset, FLOOR_Y);
+            ctx.lineTo(GAME_WIDTH * i + 300 - bgOffset, 200);
+            ctx.lineTo(GAME_WIDTH * i + 600 - bgOffset, FLOOR_Y);
+            ctx.fill();
+        }
+
+        ctx.fillStyle = "#8B4513";
+        ctx.fillRect(0, FLOOR_Y, GAME_WIDTH, GAME_HEIGHT - FLOOR_Y);
+        ctx.fillStyle = "#228B22";
+        ctx.fillRect(0, FLOOR_Y, GAME_WIDTH, 15);
+
+        if (starModeTimer > 0) {
+            const hue = (frameCount * 5) % 360;
+            ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.2)`;
+            ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+            
+            ctx.fillStyle = "white";
+            ctx.font = "bold 20px 'Press Start 2P'";
+            ctx.fillText("STAR MODE!", GAME_WIDTH - 200, 50);
+            ctx.fillRect(GAME_WIDTH - 170, 75, (starModeTimer/600) * 100, 10);
+        }
+    }
+
+    function gameLoop() {
+        if (gameState === 'PLAYING') {
+            frameCount++;
+            if (starModeTimer > 0) starModeTimer--;
+
+            player.update(keys);
+            
+            if (player.x > cameraX + GAME_WIDTH * 0.4) {
+                cameraX = player.x - GAME_WIDTH * 0.4;
+            }
+
+            activeQuestion = null;
+            for (let group of questionGroups) {
+                if (group.active && player.x + player.width > group.startX - 200 && player.x < group.startX + 1100) {
+                    activeQuestion = group;
+                    break;
+                }
+            }
+            updateUI();
+
+            questionGroups.forEach(g => g.blocks.forEach(b => b.update()));
+            enemies.forEach(e => e.update());
+            particles.forEach(p => p.update());
+            particles = particles.filter(p => p.life > 0);
+
+            checkCollisions();
+            checkPassedQuestions();
+
+            drawBackground();
+            questionGroups.forEach(g => g.blocks.forEach(b => b.draw(ctx, cameraX)));
+            enemies.forEach(e => { if(e.active) e.draw(ctx, cameraX); });
+            player.draw(ctx, cameraX);
+            particles.forEach(p => p.draw(ctx, cameraX));
+        }
+
+        if (isGameLoopRunning) {
+            requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function showResultScreen(state, title, message, btnText) {
+        gameState = state;
+        document.getElementById('question-box').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'flex';
+        
+        document.getElementById('result-title').innerText = title;
+        document.getElementById('final-score').innerText = `SCORE: ${score}`;
+        document.getElementById('result-message').innerText = message;
+        document.getElementById('retry-btn').innerText = btnText;
+        
+        if (state === 'GAMEOVER') {
+            document.getElementById('result-title').className = "text-5xl text-red-500 mb-4 font-bold";
+        } else {
+            document.getElementById('result-title').className = "text-5xl text-yellow-400 mb-4 font-bold";
+        }
+    }
+
+    // --------------------------------------------------------
+    // 入力イベント
+    // --------------------------------------------------------
+    document.getElementById('start-btn').addEventListener('click', () => {
+        try { Tone.start().then(initAudio); } catch(e) {}
+        startGame();
+        if (!isGameLoopRunning) {
+            isGameLoopRunning = true;
+            requestAnimationFrame(gameLoop);
+        }
+    });
+
+    document.getElementById('retry-btn').addEventListener('click', () => {
+        if (gameState === 'STAGECLEAR') {
+            currentStage++;
+            startNextStage();
+        } else {
+            startGame();
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft') keys.left = true;
+        if (e.code === 'ArrowRight') keys.right = true;
+        if (e.code === 'ArrowUp') keys.up = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft') keys.left = false;
+        if (e.code === 'ArrowRight') keys.right = false;
+        if (e.code === 'ArrowUp') keys.up = false;
+    });
+
+    const btnLeft = document.getElementById('btn-left');
+    const btnRight = document.getElementById('btn-right');
+    const btnJump = document.getElementById('btn-jump');
+
+    const addTouch = (elem, key) => {
+        elem.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+        elem.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+        elem.addEventListener('mousedown', (e) => { e.preventDefault(); keys[key] = true; });
+        elem.addEventListener('mouseup', (e) => { e.preventDefault(); keys[key] = false; });
+        elem.addEventListener('mouseleave', (e) => { e.preventDefault(); keys[key] = false; });
+    };
+
+    addTouch(btnLeft, 'left');
+    addTouch(btnRight, 'right');
+    addTouch(btnJump, 'up');
+
+    const lifeBtn = document.getElementById('life-recovery-btn');
+    const lifeContainer = document.getElementById('life-recovery-container');
+    const recoverLife = (e) => {
+        e.preventDefault();
+        if (lifeContainer.style.display === 'block') {
+            lives++;
+            updateUI();
+            playSound('correct');
+            lifeContainer.style.display = 'none';
+            clearTimeout(lifeRecoveryTimer);
+        }
+    };
+    lifeBtn.addEventListener('mousedown', recoverLife);
+    lifeBtn.addEventListener('touchstart', recoverLife);
+
+</script>
+</body>
+</html>
